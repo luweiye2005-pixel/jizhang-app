@@ -6,7 +6,7 @@ import EmptyState from '../../components/EmptyState'
 import Toast from '../../components/Toast'
 
 export default function ExpenseListPage(): React.ReactElement {
-  const { categories, flatCategories } = useApp()
+  const { categories, flatCategories, currentAccount } = useApp()
   const [expenses, setExpenses] = useState<Expense[]>([])
   const [loading, setLoading] = useState(true)
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
@@ -66,7 +66,7 @@ export default function ExpenseListPage(): React.ReactElement {
 
   useEffect(() => {
     loadExpenses()
-  }, [filterCategoryId, filterDateRange, searchText])
+  }, [filterCategoryId, filterDateRange, searchText, currentAccount?.id])
 
   // ===== Delete =====
   const handleDelete = async (id: string) => {

@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useMemo, useEffect } from 'react'
 import { useApp } from '../../store/AppContext'
 import { expenseService } from '../../services/expenseService'
 import { getToday } from '../../utils/format'
@@ -13,7 +13,7 @@ const NUMBER_KEYS = [
 ]
 
 export default function AddExpensePage(): React.ReactElement {
-  const { categories, refreshCategories } = useApp()
+  const { categories, refreshCategories, currentAccount } = useApp()
 
   // Form state
   const [amountStr, setAmountStr] = useState('')
@@ -22,6 +22,12 @@ export default function AddExpensePage(): React.ReactElement {
   const [date, setDate] = useState(getToday())
   const [note, setNote] = useState('')
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+
+  // Reset category selection when switching accounts
+  useEffect(() => {
+    setSelectedPrimaryId(null)
+    setSelectedSecondaryId(null)
+  }, [currentAccount?.id])
 
   // Derived state
   const primaryCategories = useMemo(() => categories.filter(c => !c.isHidden), [categories])

@@ -4,7 +4,7 @@ import { formatCurrency, formatMonth, getCurrentMonth } from '../../utils/format
 import { useApp } from '../../store/AppContext'
 
 export default function StatisticsPage(): React.ReactElement {
-  const { categories } = useApp()
+  const { categories, currentAccount } = useApp()
   const [yearMonth, setYearMonth] = useState(getCurrentMonth())
   const [monthlyStats, setMonthlyStats] = useState<MonthlyStats | null>(null)
   const [dailyStats, setDailyStats] = useState<DailyStats[]>([])
@@ -32,7 +32,7 @@ export default function StatisticsPage(): React.ReactElement {
       }
     }
     load()
-  }, [yearMonth])
+  }, [yearMonth, currentAccount?.id])
 
   // Previous month for comparison
   const prevMonth = useMemo(() => {

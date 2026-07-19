@@ -64,7 +64,16 @@ const api = {
     ipcRenderer.invoke('export:get-path', defaultName),
   saveFile: (filePath: string, data: string) =>
     ipcRenderer.invoke('export:save-file', filePath, data),
-  readFile: () => ipcRenderer.invoke('import:read-file')
+  readFile: () => ipcRenderer.invoke('import:read-file'),
+
+  // ===== Accounts =====
+  getAccounts: () => ipcRenderer.invoke('accounts:list'),
+  getCurrentAccount: () => ipcRenderer.invoke('accounts:current'),
+  addAccount: (name: string) => ipcRenderer.invoke('accounts:add', name),
+  updateAccount: (id: string, name: string) =>
+    ipcRenderer.invoke('accounts:update', { id, name }),
+  deleteAccount: (id: string) => ipcRenderer.invoke('accounts:delete', id),
+  switchAccount: (id: string) => ipcRenderer.invoke('accounts:switch', id)
 }
 
 contextBridge.exposeInMainWorld('api', api)

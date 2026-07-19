@@ -4,6 +4,7 @@ import { initDatabase } from './database'
 import { registerExpenseHandlers } from './ipc/expenses'
 import { registerCategoryHandlers } from './ipc/categories'
 import { registerExportHandlers } from './ipc/export'
+import { registerAccountHandlers } from './ipc/accounts'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -49,6 +50,7 @@ app.whenReady().then(async () => {
   await initDatabase()
 
   // Register IPC handlers
+  registerAccountHandlers()
   registerExpenseHandlers()
   registerCategoryHandlers()
   registerExportHandlers()

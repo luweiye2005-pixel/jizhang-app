@@ -1,8 +1,7 @@
 import initSqlJs, { type Database as SqlJsDatabase, type SqlJsStatic } from 'sql.js'
-import { join } from 'path'
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs'
-import { app } from 'electron'
+import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { presetCategories } from '../preset-data/categories'
+import { initAccounts, getCurrentDbPath, switchActiveAccount } from './accountManager'
 
 let db: SqlJsDatabase | null = null
 let SQL: SqlJsStatic | null = null
@@ -135,7 +134,7 @@ class DatabaseWrapper {
  */
 function saveToFile(): void {
   if (!db) return
-  const dbPath = join(app.getPath('userData'), 'jizhang.db')
+  const dbPath = getCurrentDbPath()
   const data = db.export()
   const buffer = Buffer.from(data)
   writeFileSync(dbPath, buffer)
@@ -152,14 +151,13 @@ export async function initDatabase(): Promise<void> {
   // Initialize sql.js WASM
   SQL = await initSqlJs()
 
-  // Ensure userData directory exists
-  const userDataPath = app.getPath('userData')
-  if (!existsSync(userDataPath)) {
-    mkdirSync(userDataPath, { recursive: true })
-  }
+  // Initialize account system (handles migration from legacy single-file setup)
+  initAccounts()
+
+  // Ensure the account's database directory exists
+  const dbPath = getCurrentDbPath()
 
   // Load existing database or create new one
-  const dbPath = join(userDataPath, 'jizhang.db')
   if (existsSync(dbPath)) {
     const fileBuffer = readFileSync(dbPath)
     db = new SQL.Database(fileBuffer)
@@ -259,5 +257,93 @@ function seedCategories(dw: DatabaseWrapper): void {
  * Save the database to disk. Call this after every write operation.
  */
 export function saveDatabase(): void {
+  saveToFile()
+}
+
+/**
+ * Switch to a different account's database.
+ * Saves the current database, then loads the target account's database.
+ * Seeds categories if the target database is new (empty).
+ */
+export function switchDatabase(accountId: string): void {
+  if (!SQL) {
+    throw new Error('Database not initialized. Call initDatabase() first.')
+  }
+
+  // Save current database
+  saveToFile()
+
+  // Update which account is active
+  switchActiveAccount(accountId)
+
+  // Close current database (free memory)
+  if (db) {
+    db.close()
+  }
+
+  // Load the target account's database
+  const dbPath = getCurrentDbPath()
+  if (existsSync(dbPath)) {
+    const fileBuffer = readFileSync(dbPath)
+    db = new SQL.Database(fileBuffer)
+  } else {
+    db = new SQL.Database()
+  }
+
+  // Enable foreign keys
+  db.run('PRAGMA foreign_keys = ON')
+
+  // Create tables if not exist
+  db.run(`
+    CREATE TABLE IF NOT EXISTS categories (
+      id          TEXT PRIMARY KEY,
+      name        TEXT NOT NULL,
+      parent_id   TEXT,
+      icon        TEXT DEFAULT '',
+      sort_order  INTEGER DEFAULT 0,
+      is_preset   INTEGER DEFAULT 0,
+      is_hidden   INTEGER DEFAULT 0,
+      created_at  TEXT DEFAULT (datetime('now','localtime'))
+    )
+  `)
+  db.run('CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id)')
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS expenses (
+      id            TEXT PRIMARY KEY,
+      amount        REAL NOT NULL,
+      category_id   TEXT NOT NULL,
+      date          TEXT NOT NULL,
+      note          TEXT DEFAULT '',
+      created_at    TEXT DEFAULT (datetime('now','localtime')),
+      updated_at    TEXT DEFAULT (datetime('now','localtime')),
+      FOREIGN KEY (category_id) REFERENCES categories(id)
+    )
+  `)
+  db.run('CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category_id)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_expenses_date_category ON expenses(date, category_id)')
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS app_meta (
+      key   TEXT PRIMARY KEY,
+      value TEXT
+    )
+  `)
+
+  // Seed categories if this is a new database
+  const wrapper = new DatabaseWrapper(db)
+  const seeded = wrapper.prepare(
+    "SELECT value FROM app_meta WHERE key = 'categories_seeded'"
+  ).get() as { value: string } | undefined
+
+  if (!seeded || seeded.value !== '1') {
+    seedCategories(wrapper)
+    wrapper.run(
+      "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('categories_seeded', '1')"
+    )
+  }
+
+  // Save the new database (in case we just created it)
   saveToFile()
 }

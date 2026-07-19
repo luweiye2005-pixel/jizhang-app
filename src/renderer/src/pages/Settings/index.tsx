@@ -1,12 +1,19 @@
 import { useState } from 'react'
 import { useApp } from '../../store/AppContext'
 import { categoryService, type Category } from '../../services/categoryService'
+import { accountService, type Account } from '../../services/accountService'
 import Toast from '../../components/Toast'
 
 export default function SettingsPage(): React.ReactElement {
-  const { categories, refreshCategories } = useApp()
+  const { categories, refreshCategories, accounts, currentAccount, refreshAccounts } = useApp()
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   const [expandedPrimary, setExpandedPrimary] = useState<string | null>(null)
+
+  // ===== Account state =====
+  const [showAccountAdd, setShowAccountAdd] = useState(false)
+  const [newAccountName, setNewAccountName] = useState('')
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null)
+  const [editAccountName, setEditAccountName] = useState('')
 
   // Add/Edit modal state
   const [showAddModal, setShowAddModal] = useState(false)
@@ -88,6 +95,52 @@ export default function SettingsPage(): React.ReactElement {
     }
   }
 
+  // ===== Account Handlers =====
+  const handleAddAccount = async () => {
+    if (!newAccountName.trim()) {
+      setToast({ message: '请输入账户名称', type: 'error' })
+      return
+    }
+    try {
+      await accountService.add(newAccountName.trim())
+      await refreshAccounts()
+      await refreshCategories()
+      setShowAccountAdd(false)
+      setNewAccountName('')
+      setToast({ message: '账户创建成功', type: 'success' })
+    } catch (err) {
+      setToast({ message: (err as Error).message || '创建失败', type: 'error' })
+    }
+  }
+
+  const openEditAccount = (account: Account) => {
+    setEditingAccount(account)
+    setEditAccountName(account.name)
+  }
+
+  const handleEditAccount = async () => {
+    if (!editingAccount || !editAccountName.trim()) return
+    try {
+      await accountService.update(editingAccount.id, editAccountName.trim())
+      await refreshAccounts()
+      setEditingAccount(null)
+      setToast({ message: '账户已重命名', type: 'success' })
+    } catch (err) {
+      setToast({ message: (err as Error).message || '重命名失败', type: 'error' })
+    }
+  }
+
+  const handleDeleteAccount = async (account: Account) => {
+    if (!confirm(`确定要删除账户「${account.name}」吗？\n\n此操作不可撤销，将同时删除该账户的所有记账数据。`)) return
+    try {
+      await accountService.delete(account.id)
+      await refreshAccounts()
+      setToast({ message: `账户「${account.name}」已删除`, type: 'success' })
+    } catch (err) {
+      setToast({ message: (err as Error).message || '删除失败', type: 'error' })
+    }
+  }
+
   // ===== Export =====
   const handleExportCSV = async () => {
     try {
@@ -137,6 +190,65 @@ export default function SettingsPage(): React.ReactElement {
       />
 
       <h2 className="text-2xl font-semibold mb-4">设置</h2>
+
+      {/* Account Management */}
+      <div className="bg-white rounded-xl shadow-sm p-5 mb-6">
+        <div className="flex justify-between items-center mb-4">
+          <h3 className="text-base font-medium text-gray-700">账户管理</h3>
+          <button
+            onClick={() => setShowAccountAdd(true)}
+            className="px-3 py-1.5 bg-blue-500 text-white text-sm rounded-lg hover:bg-blue-600"
+          >
+            + 添加账户
+          </button>
+        </div>
+
+        {accounts.length === 0 ? (
+          <p className="text-sm text-gray-400 py-2">暂无账户</p>
+        ) : (
+          <div className="space-y-2">
+            {accounts.map(account => (
+              <div
+                key={account.id}
+                className="flex items-center gap-3 px-3 py-2 border border-gray-100 rounded-lg"
+              >
+                <span className="text-lg">👤</span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-gray-700">{account.name}</span>
+                    {account.id === currentAccount?.id && (
+                      <span className="text-[10px] px-1.5 py-0.5 bg-green-100 text-green-600 rounded-full">
+                        当前
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-gray-400">
+                    创建于 {new Date(account.createdAt).toLocaleDateString('zh-CN')}
+                  </p>
+                </div>
+                <button
+                  onClick={() => openEditAccount(account)}
+                  className="text-xs text-gray-400 hover:text-blue-500 px-1"
+                  title="重命名"
+                >
+                  ✏️
+                </button>
+                <button
+                  onClick={() => handleDeleteAccount(account)}
+                  className="text-xs text-gray-400 hover:text-red-500 px-1"
+                  title="删除"
+                  disabled={account.id === currentAccount?.id}
+                >
+                  🗑️
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="text-xs text-gray-400 mt-3">
+          每个账户拥有独立的记账数据。适合区分个人消费、家庭开销、工作报销等不同场景。
+        </p>
+      </div>
 
       {/* Category Management */}
       <div className="bg-white rounded-xl shadow-sm p-5 mb-6">
@@ -283,6 +395,71 @@ export default function SettingsPage(): React.ReactElement {
         <p className="text-sm text-gray-500">记账 v1.0.0</p>
         <p className="text-sm text-gray-400 mt-1">数据存储在本地，不上传任何服务器。</p>
       </div>
+
+      {/* Add Account Modal */}
+      {showAccountAdd && (
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40">
+          <div className="bg-white rounded-xl shadow-xl p-6 w-80">
+            <h3 className="text-lg font-semibold mb-4">添加账户</h3>
+            <label className="block text-sm text-gray-500 mb-1">账户名称</label>
+            <input
+              type="text"
+              value={newAccountName}
+              onChange={e => setNewAccountName(e.target.value)}
+              placeholder="例如：家庭账本、工作报销"
+              className="w-full px-3 py-2 rounded-lg border border-gray-200 mb-4
+                         focus:outline-none focus:ring-2 focus:ring-blue-500"
+              onKeyDown={e => { if (e.key === 'Enter') handleAddAccount() }}
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={() => { setShowAccountAdd(false); setNewAccountName('') }}
+                className="flex-1 py-2 rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-200"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleAddAccount}
+                className="flex-1 py-2 rounded-lg bg-blue-500 text-white hover:bg-blue-600"
+              >
+                创建
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Account Modal */}
+      {editingAccount && (
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40">
+          <div className="bg-white rounded-xl shadow-xl p-6 w-80">
+            <h3 className="text-lg font-semibold mb-4">重命名账户</h3>
+            <label className="block text-sm text-gray-500 mb-1">新的账户名称</label>
+            <input
+              type="text"
+              value={editAccountName}
+              onChange={e => setEditAccountName(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-gray-200 mb-4
+                         focus:outline-none focus:ring-2 focus:ring-blue-500"
+              onKeyDown={e => { if (e.key === 'Enter') handleEditAccount() }}
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={() => setEditingAccount(null)}
+                className="flex-1 py-2 rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-200"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleEditAccount}
+                className="flex-1 py-2 rounded-lg bg-blue-500 text-white hover:bg-blue-600"
+              >
+                保存
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add Category Modal */}
       {showAddModal && (
