@@ -1,0 +1,21 @@
+appId: com.jizhang.app
+productName: 记账
+directories:
+  buildResources: resources
+  output: dist
+files:
+  - out/**/*
+  - node_modules/sql.js/**/*
+win:
+  target:
+    - nsis
+  artifactName: ${name}-${version}-setup.${ext}
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target:
+    - dmg
+  artifactName: ${name}-${version}.${ext}
+  category: public.app-category.finance
