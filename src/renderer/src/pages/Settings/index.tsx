@@ -392,7 +392,7 @@ export default function SettingsPage(): React.ReactElement {
       {/* About */}
       <div className="bg-white rounded-xl shadow-sm p-5">
         <h3 className="text-base font-medium text-gray-700 mb-2">关于</h3>
-        <p className="text-sm text-gray-500">记账 v1.0.0</p>
+        <p className="text-sm text-gray-500">记账 v1.1.0（分支演示）</p>
         <p className="text-sm text-gray-400 mt-1">数据存储在本地，不上传任何服务器。</p>
       </div>
 
